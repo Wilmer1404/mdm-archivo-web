@@ -130,9 +130,9 @@ export function UsuariosTab() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-      {/* Panel izquierdo (30% -> 4 cols): Estructura Orgánica Municipal */}
-      <aside className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs lg:col-span-4 xl:col-span-3">
+    <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
+      {/* Panel izquierdo: Estructura Orgánica Municipal */}
+      <aside className="w-full shrink-0 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs xl:w-[290px]">
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <h2 className="text-sm font-bold text-slate-900 leading-tight">
             Estructura Orgánica Municipal
@@ -171,8 +171,8 @@ export function UsuariosTab() {
         </div>
       </aside>
 
-      {/* Panel derecho (70% -> 8 cols): Usuarios del Sistema */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-2xs lg:col-span-8 xl:col-span-9">
+      {/* Panel derecho: Usuarios del Sistema */}
+      <section className="min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <h2 className="text-sm font-bold text-slate-900">Usuarios del Sistema</h2>
 
@@ -250,26 +250,26 @@ export function UsuariosTab() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="w-full overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                 <thead className="bg-slate-50/80">
                   <tr>
-                    <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Usuario y DNI
                     </th>
-                    <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Cargo y Correo
                     </th>
-                    <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Rol
                     </th>
-                    <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Áreas Asignadas
                     </th>
-                    <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Estado
                     </th>
-                    <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="whitespace-nowrap px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Acciones
                     </th>
                   </tr>

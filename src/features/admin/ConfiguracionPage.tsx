@@ -26,7 +26,7 @@ export function ConfiguracionPage({ defaultTab = 'usuarios' }: ConfiguracionPage
   }
 
   return (
-    <div className="mx-auto max-w-[1460px] space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           Configuración: Departamentos, Usuarios y Roles (RBAC)

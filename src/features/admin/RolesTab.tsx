@@ -118,9 +118,9 @@ export function RolesTab() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+    <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
       {/* Lista de los 5 roles */}
-      <aside className="space-y-2.5 lg:col-span-4">
+      <aside className="w-full shrink-0 space-y-2.5 xl:w-[310px]">
         {roles.map((role) => {
           const active = role.id === selectedRoleId;
           return (
@@ -154,7 +154,7 @@ export function RolesTab() {
       </aside>
 
       {/* Matriz de permisos por módulo */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs lg:col-span-8">
+      <section className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
         {!selectedRole ? (
           <EmptyState
             className="border-0 py-10"

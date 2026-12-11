@@ -83,15 +83,15 @@ export function DepartamentosTab() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+    <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
       {/* Árbol jerárquico */}
-      <aside className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs lg:col-span-4">
+      <aside className="w-full shrink-0 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs xl:w-[290px]">
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-[#1D4ED8]" />
-            <h2 className="text-sm font-bold text-slate-900">Organigrama Jerárquico</h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <Building2 className="h-4 w-4 shrink-0 text-[#1D4ED8]" />
+            <h2 className="truncate text-sm font-bold text-slate-900">Organigrama Jerárquico</h2>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600">
+          <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] text-slate-600">
             <input
               type="checkbox"
               checked={incluirInactivos}
@@ -118,7 +118,7 @@ export function DepartamentosTab() {
       </aside>
 
       {/* Tabla plana CRUD */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-2xs lg:col-span-8">
+      <section className="min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <h2 className="text-sm font-bold text-slate-900">
             Unidades Orgánicas ({filteredList.length})
@@ -163,46 +163,68 @@ export function DepartamentosTab() {
             description="No hay departamentos que coincidan con el criterio seleccionado."
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="w-full overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
               <thead className="bg-slate-50/80">
                 <tr>
-                  <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Sigla y Nombre
                   </th>
-                  <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Depende de
                   </th>
-                  <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Usuarios / Exp.
                   </th>
-                  <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Estado
                   </th>
-                  <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="whitespace-nowrap px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Acciones
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {filteredList.map((dept) => (
-                  <tr key={dept.id} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-bold text-[#1D4ED8] border border-blue-200">
+                  <tr key={dept.id} className="hover:bg-slate-50/60 align-top">
+                    <td className="min-w-[260px] max-w-md px-4 py-3">
+                      <div className="flex items-start gap-2">
+                        <span className="mt-0.5 shrink-0 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
                           {dept.sigla}
                         </span>
-                        <span className="font-semibold text-slate-900">{dept.nombre}</span>
+                        <div className="min-w-0">
+                          <p
+                            className="line-clamp-2 font-semibold leading-snug text-slate-900"
+                            title={dept.nombre}
+                          >
+                            {dept.nombre}
+                          </p>
+                          {dept.descripcion && (
+                            <p
+                              className="mt-0.5 line-clamp-1 text-[11px] text-slate-500"
+                              title={dept.descripcion}
+                            >
+                              {dept.descripcion}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      {dept.descripcion && (
-                        <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
-                          {dept.descripcion}
-                        </p>
-                      )}
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                      {dept.padre ? `${dept.padre.sigla} — ${dept.padre.nombre}` : 'Nivel Raíz'}
+                    <td className="max-w-[220px] px-4 py-3 text-slate-600">
+                      {dept.padre ? (
+                        <span
+                          className="block truncate"
+                          title={`${dept.padre.sigla} — ${dept.padre.nombre}`}
+                        >
+                          <strong className="font-semibold text-slate-700">
+                            {dept.padre.sigla}
+                          </strong>{' '}
+                          — {dept.padre.nombre}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Nivel Raíz</span>
+                      )}
                     </td>
 
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">
