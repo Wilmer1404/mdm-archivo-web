@@ -59,7 +59,7 @@ export function LoginPage() {
     const state = location.state as LocationState | null;
     const redirectTo = state?.from
       ? `${state.from.pathname}${state.from.search ?? ''}`
-      : '/expedientes';
+      : '/inicio';
     return <Navigate to={redirectTo} replace />;
   }
 
@@ -71,7 +71,7 @@ export function LoginPage() {
       const state = location.state as LocationState | null;
       const target = state?.from
         ? `${state.from.pathname}${state.from.search ?? ''}`
-        : '/expedientes';
+        : '/inicio';
       navigate(target, { replace: true });
     } catch (error) {
       const message = getErrorMessage(error);
@@ -99,7 +99,7 @@ export function LoginPage() {
           </h1>
 
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-300">
-            Preservación Documental y Búsqueda Inteligente - 5 Años de Acervo Histórico
+            Preservación Documental y Búsqueda Inteligente del Acervo Histórico Municipal
           </p>
         </div>
 

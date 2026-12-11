@@ -11,6 +11,7 @@ import { BusquedaPage } from '@/features/busqueda/BusquedaPage';
 import { DerivacionesPage } from '@/features/derivaciones/DerivacionesPage';
 import { ExpedienteDetailPage } from '@/features/expedientes/ExpedienteDetailPage';
 import { ExpedientesPage } from '@/features/expedientes/ExpedientesPage';
+import { InicioPage } from '@/features/inicio/InicioPage';
 import { LotesPage } from '@/features/lotes/LotesPage';
 
 const queryClient = new QueryClient({
@@ -33,7 +34,8 @@ export function App() {
 
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
-                <Route path="/" element={<Navigate to="/expedientes" replace />} />
+                <Route path="/" element={<Navigate to="/inicio" replace />} />
+                <Route path="/inicio" element={<InicioPage />} />
                 <Route path="/expedientes" element={<ExpedientesPage />} />
                 <Route path="/expedientes/:id" element={<ExpedienteDetailPage />} />
                 <Route path="/busqueda" element={<BusquedaPage />} />
@@ -48,7 +50,7 @@ export function App() {
                   path="/configuracion"
                   element={<ConfiguracionPage defaultTab="usuarios" />}
                 />
-                <Route path="*" element={<Navigate to="/expedientes" replace />} />
+                <Route path="*" element={<Navigate to="/inicio" replace />} />
               </Route>
             </Route>
           </Routes>
