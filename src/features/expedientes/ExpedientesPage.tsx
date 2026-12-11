@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  AlertCircle,
   Archive,
+  Bell,
   Eye,
   FilterX,
   FolderOpen,
   Hourglass,
   Loader2,
+  Plus,
   ScanText,
+  Search,
   Send,
-  AlertCircle,
   X,
 } from 'lucide-react';
 import { getErrorMessage } from '@/api/errors';
@@ -18,18 +21,18 @@ import {
   EstadoExpedienteBadge,
   getDepartamentoVariant,
 } from '@/components/ui/Badge';
+import { DepartamentoCascadeSelect } from '@/components/ui/DepartamentoCascadeSelect';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FormatBadge } from '@/components/ui/FormatBadge';
 import { OcrStatusBadge, resolveExpedienteOcrState } from '@/components/ui/OcrStatusBadge';
 import { Pagination } from '@/components/ui/Pagination';
+import { useAuth } from '@/features/auth/AuthContext';
 import { PermissionGate } from '@/features/auth/PermissionGate';
 import type { EstadoExpediente, ExpedienteListItem } from '@/types/api.types';
 import { formatNumber } from '@/utils/format';
 import { DerivarModal } from './DerivarModal';
-import { useDepartamentos, useExpedientesKpi, useExpedientesList } from './hooks';
-
-const currentYear = new Date().getFullYear();
-const FILTER_YEARS = Array.from({ length: 7 }, (_, i) => currentYear - i);
+import { NewExpedienteModal } from './NewExpedienteModal';
+import { useExpedientesKpi, useExpedientesList } from './hooks';
 
 const FORMATO_OPTIONS = [
   { value: '', label: 'Todos' },
@@ -52,37 +55,62 @@ const ESTADO_OPTIONS: { value: '' | EstadoExpediente; label: string }[] = [
   { value: 'ANULADO', label: 'Anulado' },
 ];
 
+function parseValidYear(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!/^\d{4}$/.test(trimmed)) return undefined;
+  const num = Number(trimmed);
+  if (num < 1990 || num > 2100) return undefined;
+  return num;
+}
+
 export function ExpedientesPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlLoteId = searchParams.get('loteId') ?? '';
   const urlLoteCodigo = searchParams.get('loteCodigo') ?? '';
 
   const [page, setPage] = useState(1);
-  const [anio, setAnio] = useState<number | ''>('');
+  const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [anioInput, setAnioInput] = useState('');
   const [departamentoId, setDepartamentoId] = useState<number | ''>('');
   const [estado, setEstado] = useState<'' | EstadoExpediente>('');
   const [extension, setExtension] = useState('');
+
+  const [newExpOpen, setNewExpOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [derivarTarget, setDerivarTarget] = useState<ExpedienteListItem | null>(null);
 
   useEffect(() => {
     setPage(1);
   }, [urlLoteId]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchText.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchText]);
+
+  const parsedAnio = useMemo(() => parseValidYear(anioInput), [anioInput]);
+
   const queryParams = useMemo(
     () => ({
       page,
       limit: 15,
-      ...(anio !== '' ? { anio } : {}),
+      ...(debouncedSearch ? { search: debouncedSearch } : {}),
+      ...(parsedAnio !== undefined ? { anio: parsedAnio } : {}),
       ...(departamentoId !== '' ? { departamentoId } : {}),
       ...(estado !== '' ? { estado } : {}),
       ...(extension !== '' ? { extension } : {}),
       ...(urlLoteId ? { loteId: urlLoteId } : {}),
     }),
-    [page, anio, departamentoId, estado, extension, urlLoteId],
+    [page, debouncedSearch, parsedAnio, departamentoId, estado, extension, urlLoteId],
   );
 
   const { data: kpi, isLoading: kpiLoading } = useExpedientesKpi();
-  const { data: departamentos = [] } = useDepartamentos();
   const {
     data: expedientesPage,
     isLoading,
@@ -93,7 +121,12 @@ export function ExpedientesPage() {
   } = useExpedientesList(queryParams);
 
   const hasFilters =
-    anio !== '' || departamentoId !== '' || estado !== '' || extension !== '' || urlLoteId !== '';
+    searchText.trim() !== '' ||
+    anioInput.trim() !== '' ||
+    departamentoId !== '' ||
+    estado !== '' ||
+    extension !== '' ||
+    urlLoteId !== '';
 
   function clearLoteFilter() {
     const next = new URLSearchParams(searchParams);
@@ -104,7 +137,9 @@ export function ExpedientesPage() {
   }
 
   function clearFilters() {
-    setAnio('');
+    setSearchText('');
+    setDebouncedSearch('');
+    setAnioInput('');
     setDepartamentoId('');
     setEstado('');
     setExtension('');
@@ -114,15 +149,106 @@ export function ExpedientesPage() {
     setPage(1);
   }
 
+  function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setDebouncedSearch(searchText.trim());
+    setPage(1);
+  }
+
   const porcentajeLegibles = useMemo(() => {
     if (!kpi || kpi.totalDocumentos === 0) return '0.0';
     return ((kpi.documentosIndexados / kpi.totalDocumentos) * 100).toFixed(1);
   }, [kpi]);
 
   const porcentajeLotes = Math.min(100, Math.max(0, Math.round(kpi?.porcentajeAvanceLotes ?? 0)));
+  const pendingOcrCount = kpi?.documentosPendientesOProcesando ?? 0;
+  const errorOcrCount = kpi?.documentosErrorOcr ?? 0;
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-5">
+      {/* Barra superior exclusiva de la sección Expedientes */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="relative flex-1 min-w-[240px] max-w-2xl"
+          role="search"
+        >
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Buscar por código de expediente, asunto o contenido..."
+            className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-2 pl-10 pr-28 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all"
+          />
+          {searchText.trim().length >= 2 && (
+            <button
+              type="button"
+              onClick={() => navigate(`/busqueda?q=${encodeURIComponent(searchText.trim())}`)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-blue-50 px-2 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-blue-100 transition-colors"
+            >
+              Buscar OCR
+            </button>
+          )}
+        </form>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <PermissionGate permission="expedientes.crear">
+            <button
+              type="button"
+              onClick={() => setNewExpOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[#1E40AF] transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Nuevo Expediente</span>
+            </button>
+          </PermissionGate>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setNotifOpen((prev) => !prev)}
+              aria-label="Notificaciones del sistema"
+              className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
+            >
+              <Bell className="h-4 w-4" />
+              {(pendingOcrCount > 0 || errorOcrCount > 0) && (
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 z-30 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <h3 className="text-xs font-semibold text-slate-900">Estado del Repositorio</h3>
+                  <span className="text-[11px] text-slate-400">Tiempo real</span>
+                </div>
+                <div className="mt-3 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                    <span className="text-slate-600">Documentos en cola OCR</span>
+                    <span className="font-semibold text-amber-700">{pendingOcrCount}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                    <span className="text-slate-600">Documentos con error OCR</span>
+                    <span
+                      className={`font-semibold ${
+                        errorOcrCount > 0 ? 'text-rose-600' : 'text-emerald-700'
+                      }`}
+                    >
+                      {errorOcrCount}
+                    </span>
+                  </div>
+                  <p className="pt-1 text-[11px] text-slate-500">
+                    Áreas asignadas:{' '}
+                    {user?.departamentos.map((d) => d.sigla).join(', ') || 'Alcance global'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Encabezado */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -130,13 +256,11 @@ export function ExpedientesPage() {
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
           Repositorio centralizado de expedientes administrativos y acervo histórico digitalizado
-          (2021-2026)
         </p>
       </div>
 
       {/* 4 Tarjetas KPI */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* KPI 1 */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">Total Expedientes</span>
@@ -150,7 +274,6 @@ export function ExpedientesPage() {
           </div>
         </div>
 
-        {/* KPI 2 */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">Documentos Indexados OCR</span>
@@ -166,7 +289,6 @@ export function ExpedientesPage() {
           </div>
         </div>
 
-        {/* KPI 3 */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">En Cola de Procesamiento</span>
@@ -184,19 +306,16 @@ export function ExpedientesPage() {
           </div>
         </div>
 
-        {/* KPI 4 */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">
-              Lotes Históricos 2021-2026
-            </span>
+            <span className="text-xs font-medium text-slate-500">Lotes de Digitalización</span>
             <Archive className="h-4 w-4 text-[#1D4ED8]" />
           </div>
           <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <span className="text-2xl font-bold tracking-tight text-slate-900">
               {kpiLoading ? '—' : `${porcentajeLotes}%`}
             </span>
-            <span className="text-xs font-medium text-slate-500">completado</span>
+            <span className="text-xs font-medium text-slate-500">avance registrado</span>
           </div>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
             <div
@@ -207,48 +326,35 @@ export function ExpedientesPage() {
         </div>
       </section>
 
-      {/* Barra de filtros en una sola línea */}
+      {/* Barra de filtros mejorada: Año libre + Gerencia / Subgerencia + Estado + Formato */}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <span>Año</span>
-            <select
-              value={anio}
+            <input
+              type="number"
+              min={1990}
+              max={2100}
+              value={anioInput}
               onChange={(e) => {
-                setAnio(e.target.value ? Number(e.target.value) : '');
+                setAnioInput(e.target.value);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-            >
-              <option value="">2021 - {currentYear} (Todos)</option>
-              {FILTER_YEARS.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+              placeholder="Año (Todos)"
+              className="w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+            />
           </label>
 
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
-            <span>Departamento:</span>
-            <select
-              value={departamentoId}
-              onChange={(e) => {
-                setDepartamentoId(e.target.value ? Number(e.target.value) : '');
-                setPage(1);
-              }}
-              className="max-w-[220px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-            >
-              <option value="">Todos</option>
-              {departamentos.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.sigla} — {dept.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
+          <DepartamentoCascadeSelect
+            value={departamentoId}
+            onChange={(nextId) => {
+              setDepartamentoId(nextId);
+              setPage(1);
+            }}
+            layout="inline"
+          />
 
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <span>Estado</span>
             <select
               value={estado}
@@ -266,7 +372,7 @@ export function ExpedientesPage() {
             </select>
           </label>
 
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <span>Formato</span>
             <select
               value={extension}
@@ -422,9 +528,7 @@ export function ExpedientesPage() {
                         <p className="mt-1 truncate text-[11px] text-slate-500">
                           {exp.administrado
                             ? `${exp.administrado.nombreRazonSocial} · ${exp.administrado.tipoDocumento} ${exp.administrado.numeroDocumento}`
-                            : exp.foliosTotales > 0
-                              ? `${exp.foliosTotales} folios registrados`
-                              : 'Trámite interno municipal'}
+                            : 'Trámite interno municipal'}
                         </p>
                       </td>
 
@@ -502,6 +606,9 @@ export function ExpedientesPage() {
           />
         </div>
       )}
+
+      {/* Modal Nuevo Expediente */}
+      <NewExpedienteModal open={newExpOpen} onClose={() => setNewExpOpen(false)} />
 
       {/* Modal Derivar */}
       <DerivarModal
