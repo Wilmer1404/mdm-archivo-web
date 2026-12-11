@@ -74,7 +74,7 @@ export function AuditoriaOcrPage() {
   const avgSec = resumen ? (resumen.rendimiento.duracionPromedioMs / 1000).toFixed(1) : '0.0';
 
   return (
-    <div className="mx-auto max-w-[1460px] space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       {/* Cabecera */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

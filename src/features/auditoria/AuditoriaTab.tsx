@@ -335,8 +335,8 @@ export function AuditoriaTab() {
       </section>
 
       {/* Layout maestro-detalle */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-        <div className="lg:col-span-8">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+        <div className="min-w-0 flex-1">
           {auditoriaQuery.isError ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-rose-200 bg-rose-50/50 p-10 text-center">
               <AlertCircle className="h-7 w-7 text-rose-500" />
@@ -355,26 +355,26 @@ export function AuditoriaTab() {
             />
           ) : (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-              <div className="overflow-x-auto">
+              <div className="w-full overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50/80">
                     <tr>
-                      <th className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Fecha y Hora
                       </th>
-                      <th className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Usuario y Área
                       </th>
-                      <th className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Acción
                       </th>
-                      <th className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Entidad Afectada
                       </th>
-                      <th className="px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         IP / Disp.
                       </th>
-                      <th className="px-3.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="whitespace-nowrap px-3.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Detalle
                       </th>
                     </tr>
@@ -474,7 +474,7 @@ export function AuditoriaTab() {
         </div>
 
         {/* Panel lateral Detalle JSON */}
-        <div className="lg:col-span-4">
+        <div className="w-full shrink-0 min-w-0 xl:w-[340px]">
           <JsonDetailPanel evento={selectedEvent} />
         </div>
       </div>
