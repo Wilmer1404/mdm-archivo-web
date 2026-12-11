@@ -6,6 +6,7 @@ import type {
   CreateAdministradoPayload,
   CreateEtiquetaPayload,
   CreateExpedientePayload,
+  DepartamentoNodo,
   DepartamentoResponse,
   DerivacionResponse,
   DerivarExpedientePayload,
@@ -109,6 +110,13 @@ export const catalogosApi = {
       method: 'GET',
       url: '/departamentos',
       params: cleanQueryParams({ activo }),
+    });
+  },
+
+  obtenerArbolDepartamentos(): Promise<DepartamentoNodo[]> {
+    return apiRequest<DepartamentoNodo[]>({
+      method: 'GET',
+      url: '/departamentos/arbol',
     });
   },
 

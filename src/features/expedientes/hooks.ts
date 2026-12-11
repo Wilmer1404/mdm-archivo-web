@@ -21,6 +21,7 @@ export const expedientesKeys = {
 
 export const catalogosKeys = {
   departamentos: ['departamentos'] as const,
+  departamentosArbol: ['departamentos', 'arbol'] as const,
   administrados: (search: string) => ['administrados', search] as const,
   etiquetas: ['etiquetas'] as const,
   tiposDocumento: ['tipos-documento'] as const,
@@ -73,6 +74,16 @@ export function useDepartamentos(enabled = true) {
   return useQuery({
     queryKey: catalogosKeys.departamentos,
     queryFn: () => catalogosApi.listarDepartamentos(true),
+    enabled: enabled && hasPermission('departamentos.ver'),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useDepartamentosArbol(enabled = true) {
+  const { hasPermission } = useAuth();
+  return useQuery({
+    queryKey: catalogosKeys.departamentosArbol,
+    queryFn: () => catalogosApi.obtenerArbolDepartamentos(),
     enabled: enabled && hasPermission('departamentos.ver'),
     staleTime: 5 * 60_000,
   });
