@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -12,7 +12,7 @@ import type {
   NivelConfidencialidad,
   PrioridadExpediente,
 } from '@/types/api.types';
-import { useEtiquetas, useLotesCatalogo, useUpdateExpedienteMutation } from './hooks';
+import { useUpdateExpedienteMutation } from './hooks';
 
 const editExpedienteSchema = z.object({
   asunto: z.string().trim().min(3, 'Mínimo 3 caracteres').max(500),
@@ -20,9 +20,7 @@ const editExpedienteSchema = z.object({
   estado: z.enum(['REGISTRADO', 'EN_TRAMITE', 'OBSERVADO', 'APROBADO', 'ARCHIVADO', 'ANULADO']),
   prioridad: z.enum(['BAJA', 'NORMAL', 'ALTA', 'URGENTE']),
   nivelConfidencialidad: z.enum(['PUBLICO', 'INTERNO', 'RESERVADO', 'CONFIDENCIAL']),
-  foliosTotales: z.number().int().min(0),
   fechaDocumentoOrigen: z.string(),
-  loteId: z.string(),
 });
 
 type EditExpedienteForm = z.infer<typeof editExpedienteSchema>;
@@ -35,11 +33,6 @@ interface EditExpedienteModalProps {
 
 export function EditExpedienteModal({ open, onClose, expediente }: EditExpedienteModalProps) {
   const updateMutation = useUpdateExpedienteMutation(expediente.id);
-  const { data: etiquetas = [] } = useEtiquetas(open);
-  const { data: lotesData } = useLotesCatalogo(open);
-  const lotes = lotesData?.items ?? [];
-
-  const [selectedEtiquetas, setSelectedEtiquetas] = useState<number[]>([]);
 
   const {
     register,
@@ -58,18 +51,9 @@ export function EditExpedienteModal({ open, onClose, expediente }: EditExpedient
       estado: expediente.estado,
       prioridad: expediente.prioridad,
       nivelConfidencialidad: expediente.nivelConfidencialidad,
-      foliosTotales: expediente.foliosTotales,
       fechaDocumentoOrigen: expediente.fechaDocumentoOrigen ?? '',
-      loteId: expediente.lote?.id ?? '',
     });
-    setSelectedEtiquetas(expediente.etiquetas.map((e) => e.id));
   }, [open, expediente, reset]);
-
-  function toggleEtiqueta(id: number) {
-    setSelectedEtiquetas((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  }
 
   async function onSubmit(values: EditExpedienteForm) {
     try {
@@ -79,10 +63,7 @@ export function EditExpedienteModal({ open, onClose, expediente }: EditExpedient
         estado: values.estado as EstadoExpediente,
         prioridad: values.prioridad as PrioridadExpediente,
         nivelConfidencialidad: values.nivelConfidencialidad as NivelConfidencialidad,
-        foliosTotales: values.foliosTotales,
         fechaDocumentoOrigen: values.fechaDocumentoOrigen || null,
-        loteId: values.loteId || null,
-        etiquetasIds: selectedEtiquetas,
       });
       toast.success('Expediente actualizado correctamente');
       onClose();
@@ -195,74 +176,16 @@ export function EditExpedienteModal({ open, onClose, expediente }: EditExpedient
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Folios Totales
-            </label>
-            <input
-              type="number"
-              min={0}
-              {...register('foliosTotales', { valueAsNumber: true })}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Fecha Documento Origen
-            </label>
-            <input
-              type="date"
-              {...register('fechaDocumentoOrigen')}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-            />
-          </div>
-        </div>
-
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">Lote Físico</label>
-          <select
-            {...register('loteId')}
+          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+            Fecha Documento Origen
+          </label>
+          <input
+            type="date"
+            {...register('fechaDocumentoOrigen')}
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-          >
-            <option value="">Sin lote físico</option>
-            {lotes.map((lote) => (
-              <option key={lote.id} value={lote.id}>
-                {lote.codigoLote} ({lote.anioDocumental})
-              </option>
-            ))}
-          </select>
+          />
         </div>
-
-        {etiquetas.length > 0 && (
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">Etiquetas</label>
-            <div className="flex flex-wrap gap-1.5">
-              {etiquetas.map((etq) => {
-                const active = selectedEtiquetas.includes(etq.id);
-                return (
-                  <button
-                    key={etq.id}
-                    type="button"
-                    onClick={() => toggleEtiqueta(etq.id)}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      active
-                        ? 'border-[#1D4ED8] bg-blue-50 text-[#1D4ED8]'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: etq.colorHex }}
-                    />
-                    {etq.nombre}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </form>
     </Modal>
   );

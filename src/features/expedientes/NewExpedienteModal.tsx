@@ -8,14 +8,14 @@ import {
   Plus,
   Search,
   Sparkles,
-  Tag,
   UserPlus,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
-import { Modal } from '@/components/ui/Modal';
 import { getVinculoLabel } from '@/components/ui/Badge';
+import { DepartamentoCascadeSelect } from '@/components/ui/DepartamentoCascadeSelect';
+import { Modal } from '@/components/ui/Modal';
 import { useAuth } from '@/features/auth/AuthContext';
 import type {
   AdministradoResponse,
@@ -31,15 +31,11 @@ import type {
 import {
   useAdministradosSearch,
   useCreateAdministradoMutation,
-  useCreateEtiquetaMutation,
   useCreateExpedienteMutation,
   useDepartamentos,
-  useEtiquetas,
-  useLotesCatalogo,
 } from './hooks';
 
 const currentYear = new Date().getFullYear();
-const ANIO_OPTIONS = Array.from({ length: 8 }, (_, idx) => currentYear + 1 - idx);
 
 const createExpedienteSchema = z.object({
   codigoExpediente: z
@@ -48,7 +44,11 @@ const createExpedienteSchema = z.object({
     .refine((v) => v === '' || (v.length >= 3 && v.length <= 50), {
       message: 'El código debe tener entre 3 y 50 caracteres o dejarse vacío para autogenerar',
     }),
-  anio: z.number().int().min(1950).max(2100),
+  anio: z
+    .number({ invalid_type_error: 'Ingresa un año válido' })
+    .int()
+    .min(1990, 'El año mínimo es 1990')
+    .max(2100, 'El año máximo es 2100'),
   asunto: z
     .string()
     .trim()
@@ -57,8 +57,6 @@ const createExpedienteSchema = z.object({
   descripcion: z.string().trim().max(5000, 'Máximo 5000 caracteres'),
   prioridad: z.enum(['BAJA', 'NORMAL', 'ALTA', 'URGENTE']),
   nivelConfidencialidad: z.enum(['PUBLICO', 'INTERNO', 'RESERVADO', 'CONFIDENCIAL']),
-  loteId: z.string(),
-  foliosTotales: z.number().int().min(0),
 });
 
 type CreateExpedienteForm = z.infer<typeof createExpedienteSchema>;
@@ -72,13 +70,9 @@ interface NewExpedienteModalProps {
 export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteModalProps) {
   const { user } = useAuth();
   const { data: departamentos = [] } = useDepartamentos(open);
-  const { data: etiquetas = [] } = useEtiquetas(open);
-  const { data: lotesData } = useLotesCatalogo(open);
-  const lotes = lotesData?.items ?? [];
 
   const createExpediente = useCreateExpedienteMutation();
   const createAdministrado = useCreateAdministradoMutation();
-  const createEtiqueta = useCreateEtiquetaMutation();
 
   // Buscador de administrado + creación rápida inline
   const [adminSearch, setAdminSearch] = useState('');
@@ -95,15 +89,11 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
   const [newAdminTelefono, setNewAdminTelefono] = useState('');
   const [newAdminCorreo, setNewAdminCorreo] = useState('');
 
-  // Departamentos iniciales
+  // Departamentos iniciales con selector en cascada Gerencia -> Subgerencia
   const [deptItems, setDeptItems] = useState<ExpedienteDepartamentoInput[]>([]);
   const [showAddDept, setShowAddDept] = useState(false);
   const [deptToAddId, setDeptToAddId] = useState<number | ''>('');
   const [deptToAddVinculo, setDeptToAddVinculo] = useState<TipoVinculoDepartamento>('COPIA');
-
-  // Etiquetas seleccionadas + creación rápida
-  const [selectedEtiquetas, setSelectedEtiquetas] = useState<number[]>([]);
-  const [newTagInput, setNewTagInput] = useState('');
 
   const { data: adminResult, isFetching: isSearchingAdmin } = useAdministradosSearch(
     debouncedAdminSearch,
@@ -127,12 +117,11 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
       descripcion: '',
       prioridad: 'NORMAL',
       nivelConfidencialidad: 'INTERNO',
-      loteId: '',
-      foliosTotales: 0,
     },
   });
 
   const codigoWatch = watch('codigoExpediente');
+  const anioWatch = watch('anio');
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -151,15 +140,11 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
       descripcion: '',
       prioridad: 'NORMAL',
       nivelConfidencialidad: 'INTERNO',
-      loteId: '',
-      foliosTotales: 0,
     });
     setSelectedAdmin(null);
     setAdminSearch('');
     setShowAdminDropdown(false);
     setShowNewAdminForm(false);
-    setSelectedEtiquetas([]);
-    setNewTagInput('');
     setShowAddDept(false);
     setDeptToAddId('');
 
@@ -182,15 +167,18 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
     [departamentos],
   );
 
-  const availableDeptsToAdd = useMemo(() => {
-    const usedIds = new Set(deptItems.map((d) => d.departamentoId));
-    return departamentos.filter((d) => d.activo && !usedIds.has(d.id));
-  }, [departamentos, deptItems]);
+  const usedDeptIds = useMemo(
+    () => new Set(deptItems.map((d) => d.departamentoId)),
+    [deptItems],
+  );
 
   function handleAddDept() {
     if (deptToAddId === '') return;
     const numericId = Number(deptToAddId);
-    if (deptItems.some((d) => d.departamentoId === numericId)) return;
+    if (deptItems.some((d) => d.departamentoId === numericId)) {
+      toast.info('Esa unidad orgánica ya está agregada.');
+      return;
+    }
 
     const vinculo: TipoVinculoDepartamento =
       deptItems.length === 0 ? 'PROPIETARIO' : deptToAddVinculo;
@@ -208,28 +196,6 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
 
   function handleRemoveDept(departamentoId: number) {
     setDeptItems((prev) => prev.filter((item) => item.departamentoId !== departamentoId));
-  }
-
-  function toggleEtiqueta(id: number) {
-    setSelectedEtiquetas((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  }
-
-  async function handleCreateQuickTag() {
-    const trimmed = newTagInput.trim();
-    if (trimmed.length < 2) {
-      toast.error('El nombre de la etiqueta debe tener al menos 2 caracteres.');
-      return;
-    }
-    try {
-      const created = await createEtiqueta.mutateAsync({ nombre: trimmed });
-      setSelectedEtiquetas((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
-      setNewTagInput('');
-      toast.success(`Etiqueta "${created.nombre}" agregada`);
-    } catch (error) {
-      toast.error(getErrorMessage(error));
-    }
   }
 
   async function handleCreateQuickAdmin() {
@@ -273,7 +239,6 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
       asunto: values.asunto,
       prioridad: values.prioridad as PrioridadExpediente,
       nivelConfidencialidad: values.nivelConfidencialidad as NivelConfidencialidad,
-      foliosTotales: values.foliosTotales,
       ...(values.codigoExpediente.trim().length > 0
         ? { codigoExpediente: values.codigoExpediente.trim().toUpperCase() }
         : {}),
@@ -281,9 +246,7 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
         ? { descripcion: values.descripcion.trim() }
         : {}),
       ...(selectedAdmin ? { administradoId: selectedAdmin.id } : {}),
-      ...(values.loteId ? { loteId: values.loteId } : {}),
       ...(deptItems.length > 0 ? { departamentos: deptItems } : {}),
-      ...(selectedEtiquetas.length > 0 ? { etiquetasIds: selectedEtiquetas } : {}),
     };
 
     try {
@@ -331,7 +294,7 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
         className="space-y-4"
         noValidate
       >
-        {/* Fila 1: Código + Año */}
+        {/* Fila 1: Código + Año Documental libre */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label
@@ -363,7 +326,8 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
             </div>
             {codigoWatch === '' && !errors.codigoExpediente && (
               <p className="mt-1 text-[11px] text-slate-500">
-                Se generará automáticamente como EXP-{watch('anio')}-XXXXXX-MDM.
+                Se generará automáticamente como EXP-{Number.isFinite(anioWatch) ? anioWatch : currentYear}
+                -XXXXXX-MDM.
               </p>
             )}
             {errors.codigoExpediente && (
@@ -376,19 +340,21 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
               htmlFor="anio"
               className="mb-1.5 block text-xs font-semibold text-slate-700"
             >
-              Año Documental
+              Año Documental <span className="text-rose-500">*</span>
             </label>
-            <select
+            <input
               id="anio"
+              type="number"
+              min={1990}
+              max={2100}
               {...register('anio', { valueAsNumber: true })}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-            >
-              {ANIO_OPTIONS.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
+              className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
+                errors.anio
+                  ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-100'
+                  : 'border-slate-300 focus:border-[#1D4ED8] focus:ring-blue-100'
+              }`}
+            />
+            {errors.anio && <p className="mt-1 text-xs text-rose-600">{errors.anio.message}</p>}
           </div>
         </div>
 
@@ -424,7 +390,7 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
           <textarea
             id="descripcion"
             rows={2}
-            placeholder="Detalle breve del trámite administrativo o folios adjuntos..."
+            placeholder="Detalle breve del trámite administrativo u observaciones relevantes..."
             {...register('descripcion')}
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
           />
@@ -613,7 +579,7 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
           )}
         </div>
 
-        {/* Departamentos con Acceso Inicial */}
+        {/* Departamentos con Acceso Inicial (Cascada Gerencia -> Subgerencia) */}
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-slate-700">
             Departamentos con Acceso Inicial
@@ -628,7 +594,7 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
                   key={item.departamentoId}
                   className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800"
                 >
-                  {info ? info.nombre : `Área #${item.departamentoId}`} (
+                  {info ? `${info.sigla} — ${info.nombre}` : `Área #${item.departamentoId}`} (
                   {getVinculoLabel(item.tipoVinculo)})
                   <button
                     type="button"
@@ -642,7 +608,7 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
               );
             })}
 
-            {!showAddDept && availableDeptsToAdd.length > 0 && (
+            {!showAddDept && (
               <button
                 type="button"
                 onClick={() => setShowAddDept(true)}
@@ -655,50 +621,54 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
           </div>
 
           {showAddDept && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <select
+            <div className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-3">
+              <DepartamentoCascadeSelect
                 value={deptToAddId}
-                onChange={(e) =>
-                  setDeptToAddId(e.target.value ? Number(e.target.value) : '')
-                }
-                className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-              >
-                <option value="">Seleccionar departamento...</option>
-                {availableDeptsToAdd.map((dept) => (
-                  <option key={dept.id} value={dept.id}>
-                    {dept.sigla} — {dept.nombre}
-                  </option>
-                ))}
-              </select>
+                onChange={setDeptToAddId}
+                layout="grid"
+                enabled={open}
+                gerenciaLabel="Gerencia / Oficina General"
+                subgerenciaLabel="Subgerencia / Oficina (Opcional)"
+                gerenciaEmptyLabel="Seleccionar gerencia..."
+                subgerenciaEmptyLabel="Aplicar a la Gerencia"
+                excludeIds={usedDeptIds}
+              />
 
-              <select
-                value={deptToAddVinculo}
-                onChange={(e) =>
-                  setDeptToAddVinculo(e.target.value as TipoVinculoDepartamento)
-                }
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-              >
-                <option value="PROPIETARIO">Propietario</option>
-                <option value="ASIGNADO">Asignado (Edición)</option>
-                <option value="COPIA">Copia Informativa</option>
-                <option value="CONSULTA">Solo Consulta</option>
-              </select>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <select
+                  value={deptToAddVinculo}
+                  onChange={(e) =>
+                    setDeptToAddVinculo(e.target.value as TipoVinculoDepartamento)
+                  }
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                >
+                  <option value="PROPIETARIO">Propietario</option>
+                  <option value="ASIGNADO">Asignado (Edición)</option>
+                  <option value="COPIA">Copia Informativa</option>
+                  <option value="CONSULTA">Solo Consulta</option>
+                </select>
 
-              <button
-                type="button"
-                onClick={handleAddDept}
-                disabled={deptToAddId === ''}
-                className="rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50"
-              >
-                Añadir
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAddDept(false)}
-                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-              >
-                Cancelar
-              </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddDept(false);
+                      setDeptToAddId('');
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddDept}
+                    disabled={deptToAddId === ''}
+                    className="rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50"
+                  >
+                    Añadir área
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -741,101 +711,6 @@ export function NewExpedienteModal({ open, onClose, onCreated }: NewExpedienteMo
               <option value="RESERVADO">Reservado</option>
               <option value="CONFIDENCIAL">Confidencial</option>
             </select>
-          </div>
-        </div>
-
-        {/* Lote Físico y Folios */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="loteId" className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Lote Físico (Opcional)
-            </label>
-            <select
-              id="loteId"
-              {...register('loteId')}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-            >
-              <option value="">Sin lote físico vinculado</option>
-              {lotes.map((lote) => (
-                <option key={lote.id} value={lote.id}>
-                  {lote.codigoLote} ({lote.anioDocumental})
-                  {lote.ubicacionFisica ? ` — ${lote.ubicacionFisica}` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="foliosTotales"
-              className="mb-1.5 block text-xs font-semibold text-slate-700"
-            >
-              Folios Físicos
-            </label>
-            <input
-              id="foliosTotales"
-              type="number"
-              min={0}
-              {...register('foliosTotales', { valueAsNumber: true })}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-        </div>
-
-        {/* Etiquetas */}
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">Etiquetas</label>
-          {etiquetas.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {etiquetas.map((etq) => {
-                const active = selectedEtiquetas.includes(etq.id);
-                return (
-                  <button
-                    key={etq.id}
-                    type="button"
-                    onClick={() => toggleEtiqueta(etq.id)}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      active
-                        ? 'border-[#1D4ED8] bg-blue-50 text-[#1D4ED8]'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: etq.colorHex }}
-                    />
-                    {etq.nombre}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Tag className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={newTagInput}
-                onChange={(e) => setNewTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void handleCreateQuickTag();
-                  }
-                }}
-                placeholder="Crear y asignar nueva etiqueta (ej. obra menor, licencia)..."
-                className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-            <button
-              type="button"
-              disabled={createEtiqueta.isPending || newTagInput.trim().length < 2}
-              onClick={() => void handleCreateQuickTag()}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-            >
-              + Etiqueta
-            </button>
           </div>
         </div>
       </form>
