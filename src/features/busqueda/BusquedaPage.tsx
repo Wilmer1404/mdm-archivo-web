@@ -138,7 +138,7 @@ export function BusquedaPage() {
     soloOcr || selectedYears.length > 0 || selectedDepts.length > 0 || selectedExts.length > 0;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       {/* Cabecera + barra de búsqueda grande */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">

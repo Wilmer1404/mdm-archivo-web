@@ -20,7 +20,7 @@ export function LotesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       {/* Encabezado global del módulo */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">

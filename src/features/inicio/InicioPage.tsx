@@ -56,7 +56,7 @@ export function InicioPage() {
   const pendientesDerivacion = derivacionesPendientesQuery.data?.meta.total ?? 0;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6">
+    <div className="w-full min-w-0 space-y-6">
       {/* Saludo institucional ejecutivo */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

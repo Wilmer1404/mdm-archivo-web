@@ -268,7 +268,7 @@ export function ExpedienteDetailPage() {
   ).length;
 
   return (
-    <div className="mx-auto max-w-[1480px] space-y-4">
+    <div className="w-full min-w-0 space-y-4">
       {/* Breadcrumb */}
       <nav aria-label="Ruta de navegación" className="flex items-center gap-1.5 text-xs text-slate-500">
         <Link to="/expedientes" className="font-medium hover:text-[#1D4ED8] transition-colors">
