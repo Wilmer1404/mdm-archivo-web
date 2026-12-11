@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -6,14 +6,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, Loader2, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/errors';
+import { DepartamentoCascadeSelect } from '@/components/ui/DepartamentoCascadeSelect';
 import { Modal } from '@/components/ui/Modal';
 import { useAuth } from '@/features/auth/AuthContext';
-import { catalogosKeys, useDepartamentos } from '@/features/expedientes/hooks';
+import { catalogosKeys } from '@/features/expedientes/hooks';
 import type { EstadoLote, LoteResponse } from '@/types/api.types';
 import { lotesApi } from './api';
 
 const currentYear = new Date().getFullYear();
-const ANIOS_CAMPANA = Array.from({ length: 10 }, (_, idx) => currentYear + 1 - idx);
 
 const loteSchema = z.object({
   codigoLote: z
@@ -21,10 +21,12 @@ const loteSchema = z.object({
     .trim()
     .min(3, 'El código debe tener al menos 3 caracteres')
     .max(50, 'Máximo 50 caracteres'),
-  anioDocumental: z.number().int().min(1950).max(2100),
-  departamentoId: z.string(),
+  anioDocumental: z
+    .number({ invalid_type_error: 'Ingresa un año válido' })
+    .int()
+    .min(1990, 'El año mínimo es 1990')
+    .max(2100, 'El año máximo es 2100'),
   ubicacionFisica: z.string().trim().max(255),
-  totalEstimado: z.number().int().min(0, 'Debe ser mayor o igual a 0'),
   totalProcesado: z.number().int().min(0, 'Debe ser mayor o igual a 0'),
   estado: z.enum(['ABIERTO', 'EN_PROCESO', 'CERRADO', 'VERIFICADO']),
 });
@@ -42,7 +44,8 @@ export function LoteFormModal({ open, onClose, lote }: LoteFormModalProps) {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const canVerify = hasPermission('lotes.verificar');
-  const { data: departamentos = [] } = useDepartamentos(open);
+
+  const [departamentoId, setDepartamentoId] = useState<number | ''>('');
 
   const {
     register,
@@ -54,9 +57,7 @@ export function LoteFormModal({ open, onClose, lote }: LoteFormModalProps) {
     defaultValues: {
       codigoLote: '',
       anioDocumental: currentYear,
-      departamentoId: '',
       ubicacionFisica: '',
-      totalEstimado: 100,
       totalProcesado: 0,
       estado: 'ABIERTO',
     },
@@ -68,22 +69,20 @@ export function LoteFormModal({ open, onClose, lote }: LoteFormModalProps) {
       reset({
         codigoLote: lote.codigoLote,
         anioDocumental: lote.anioDocumental,
-        departamentoId: lote.departamento ? String(lote.departamento.id) : '',
         ubicacionFisica: lote.ubicacionFisica ?? '',
-        totalEstimado: lote.totalEstimado,
         totalProcesado: lote.totalProcesado,
         estado: lote.estado,
       });
+      setDepartamentoId(lote.departamento ? lote.departamento.id : '');
     } else {
       reset({
         codigoLote: '',
         anioDocumental: currentYear,
-        departamentoId: '',
         ubicacionFisica: '',
-        totalEstimado: 100,
         totalProcesado: 0,
         estado: 'ABIERTO',
       });
+      setDepartamentoId('');
     }
   }, [open, lote, reset]);
 
@@ -92,18 +91,16 @@ export function LoteFormModal({ open, onClose, lote }: LoteFormModalProps) {
       if (isEditing && lote) {
         return lotesApi.actualizar(lote.id, {
           ubicacionFisica: values.ubicacionFisica.trim() || null,
-          totalEstimado: values.totalEstimado,
           totalProcesado: values.totalProcesado,
-          departamentoId: values.departamentoId ? Number(values.departamentoId) : null,
+          departamentoId: departamentoId !== '' ? Number(departamentoId) : null,
           estado: values.estado as EstadoLote,
         });
       }
       return lotesApi.crear({
         codigoLote: values.codigoLote.trim().toUpperCase(),
         anioDocumental: values.anioDocumental,
-        ...(values.departamentoId ? { departamentoId: Number(values.departamentoId) } : {}),
+        ...(departamentoId !== '' ? { departamentoId: Number(departamentoId) } : {}),
         ...(values.ubicacionFisica.trim() ? { ubicacionFisica: values.ubicacionFisica.trim() } : {}),
-        totalEstimado: values.totalEstimado,
       });
     },
     onSuccess: (saved) => {
@@ -170,7 +167,7 @@ export function LoteFormModal({ open, onClose, lote }: LoteFormModalProps) {
             <input
               type="text"
               disabled={isEditing}
-              placeholder="Ej. LOT-2023-GDU-001"
+              placeholder="Ej. LOT-2023-GDTI-001"
               {...register('codigoLote')}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
@@ -183,36 +180,31 @@ export function LoteFormModal({ open, onClose, lote }: LoteFormModalProps) {
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">
               Año Documental <span className="text-rose-500">*</span>
             </label>
-            <select
+            <input
+              type="number"
+              min={1990}
+              max={2100}
               disabled={isEditing}
               {...register('anioDocumental', { valueAsNumber: true })}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-            >
-              {ANIOS_CAMPANA.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+            />
+            {errors.anioDocumental && (
+              <p className="mt-1 text-xs text-rose-600">{errors.anioDocumental.message}</p>
+            )}
           </div>
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-            Departamento Propietario
-          </label>
-          <select
-            {...register('departamentoId')}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-          >
-            <option value="">Archivo Central / Sin área específica</option>
-            {departamentos.map((dept) => (
-              <option key={dept.id} value={dept.id}>
-                {dept.sigla} — {dept.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Selector en cascada Gerencia -> Subgerencia */}
+        <DepartamentoCascadeSelect
+          value={departamentoId}
+          onChange={setDepartamentoId}
+          layout="grid"
+          enabled={open}
+          gerenciaLabel="Gerencia / Oficina General"
+          subgerenciaLabel="Subgerencia / Oficina (Opcional)"
+          gerenciaEmptyLabel="Archivo Central / Sin área específica"
+          subgerenciaEmptyLabel="Toda la Gerencia"
+        />
 
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-slate-700">
@@ -226,26 +218,11 @@ export function LoteFormModal({ open, onClose, lote }: LoteFormModalProps) {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Total Estimado (documentos)
-            </label>
-            <input
-              type="number"
-              min={0}
-              {...register('totalEstimado', { valueAsNumber: true })}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-            />
-            {errors.totalEstimado && (
-              <p className="mt-1 text-xs text-rose-600">{errors.totalEstimado.message}</p>
-            )}
-          </div>
-
-          {isEditing && (
+        {isEditing && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Total Procesado (documentos)
+                Documentos Procesados
               </label>
               <input
                 type="number"
@@ -254,25 +231,23 @@ export function LoteFormModal({ open, onClose, lote }: LoteFormModalProps) {
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
             </div>
-          )}
-        </div>
 
-        {isEditing && (
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Estado del Lote
-            </label>
-            <select
-              {...register('estado')}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-            >
-              <option value="ABIERTO">Abierto</option>
-              <option value="EN_PROCESO">En Proceso</option>
-              <option value="CERRADO">Cerrado</option>
-              <option value="VERIFICADO" disabled={!canVerify && lote?.estado !== 'VERIFICADO'}>
-                Verificado {!canVerify ? '(requiere permiso lotes.verificar)' : ''}
-              </option>
-            </select>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Estado del Lote
+              </label>
+              <select
+                {...register('estado')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+              >
+                <option value="ABIERTO">Abierto</option>
+                <option value="EN_PROCESO">En Proceso</option>
+                <option value="CERRADO">Cerrado</option>
+                <option value="VERIFICADO" disabled={!canVerify && lote?.estado !== 'VERIFICADO'}>
+                  Verificado {!canVerify ? '(requiere permiso lotes.verificar)' : ''}
+                </option>
+              </select>
+            </div>
           </div>
         )}
       </form>

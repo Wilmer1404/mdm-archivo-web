@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
-  Archive,
   FilterX,
   FolderOpen,
   Loader2,
@@ -14,24 +13,30 @@ import {
 } from 'lucide-react';
 import { getErrorMessage } from '@/api/errors';
 import { Badge, EstadoLoteBadge, getDepartamentoVariant } from '@/components/ui/Badge';
+import { DepartamentoCascadeSelect } from '@/components/ui/DepartamentoCascadeSelect';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
 import { PermissionGate } from '@/features/auth/PermissionGate';
-import { useDepartamentos } from '@/features/expedientes/hooks';
 import type { EstadoLote, LoteResponse } from '@/types/api.types';
 import { formatNumber } from '@/utils/format';
 import { lotesApi } from './api';
 import { LoteFormModal } from './LoteFormModal';
 
-const CAMPANA_ANIOS = [2021, 2022, 2023, 2024, 2025, 2026];
-
 interface LotesControlTabProps {
   onGoToCarga: (loteId: string) => void;
 }
 
+function parseValidYear(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!/^\d{4}$/.test(trimmed)) return undefined;
+  const num = Number(trimmed);
+  if (num < 1990 || num > 2100) return undefined;
+  return num;
+}
+
 export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
   const [page, setPage] = useState(1);
-  const [anioDocumental, setAnioDocumental] = useState<number | ''>('');
+  const [anioInput, setAnioInput] = useState('');
   const [departamentoId, setDepartamentoId] = useState<number | ''>('');
   const [estado, setEstado] = useState<'' | EstadoLote>('');
   const [search, setSearch] = useState('');
@@ -39,24 +44,18 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingLote, setEditingLote] = useState<LoteResponse | null>(null);
 
-  const { data: departamentos = [] } = useDepartamentos();
-
-  const resumenQuery = useQuery({
-    queryKey: ['lotes', 'resumen-campana'],
-    queryFn: () => lotesApi.obtenerResumenCampana(),
-    staleTime: 30_000,
-  });
+  const parsedAnio = useMemo(() => parseValidYear(anioInput), [anioInput]);
 
   const queryParams = useMemo(
     () => ({
       page,
       limit: 12,
-      ...(anioDocumental !== '' ? { anioDocumental } : {}),
+      ...(parsedAnio !== undefined ? { anioDocumental: parsedAnio } : {}),
       ...(departamentoId !== '' ? { departamentoId } : {}),
       ...(estado !== '' ? { estado } : {}),
       ...(search.trim() ? { search: search.trim() } : {}),
     }),
-    [page, anioDocumental, departamentoId, estado, search],
+    [page, parsedAnio, departamentoId, estado, search],
   );
 
   const lotesQuery = useQuery({
@@ -66,34 +65,15 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
   });
 
   const hasFilters =
-    anioDocumental !== '' || departamentoId !== '' || estado !== '' || search.trim() !== '';
+    anioInput.trim() !== '' || departamentoId !== '' || estado !== '' || search.trim() !== '';
 
   function clearFilters() {
-    setAnioDocumental('');
+    setAnioInput('');
     setDepartamentoId('');
     setEstado('');
     setSearch('');
     setPage(1);
   }
-
-  const resumen = resumenQuery.data;
-  const porcentajeGlobal = Math.min(100, Math.max(0, Math.round(resumen?.porcentajeGlobal ?? 0)));
-
-  const aniosCards = useMemo(() => {
-    const byYear = new Map((resumen?.porAnio ?? []).map((item) => [item.anioDocumental, item]));
-    const yearsSet = new Set<number>([...CAMPANA_ANIOS, ...byYear.keys()]);
-    return Array.from(yearsSet)
-      .sort((a, b) => a - b)
-      .map((year) => {
-        const entry = byYear.get(year);
-        return {
-          anio: year,
-          porcentaje: entry ? Math.round(entry.porcentajeAvance) : 0,
-          totalLotes: entry?.totalLotes ?? 0,
-          cerrados: entry?.lotesCerradosOVerificados ?? 0,
-        };
-      });
-  }, [resumen]);
 
   return (
     <div className="space-y-5">
@@ -104,7 +84,7 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
             Lotes de Digitalización Histórica
           </h2>
           <p className="text-xs text-slate-500">
-            Control de cajas físicas e inventario digitalizado · Campaña 5 Años (2021-2026)
+            Control de cajas físicas e inventario digitalizado del archivo municipal
           </p>
         </div>
 
@@ -123,79 +103,7 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
         </PermissionGate>
       </div>
 
-      {/* Tarjeta de Avance Global de Digitalización Histórica */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Archive className="h-4 w-4 text-[#1D4ED8]" />
-            <h3 className="text-sm font-bold text-slate-900">
-              Avance Global de Digitalización Histórica:{' '}
-              <span className="text-[#1D4ED8]">
-                {resumenQuery.isLoading ? '—' : `${porcentajeGlobal}%`}
-              </span>
-            </h3>
-          </div>
-          <span className="text-xs font-medium text-slate-500">
-            {resumenQuery.isLoading
-              ? 'Calculando campaña...'
-              : `${formatNumber(resumen?.lotesCerradosOVerificados ?? 0)} de ${formatNumber(
-                  resumen?.totalLotes ?? 0,
-                )} cajas físicas cerradas/verificadas`}
-          </span>
-        </div>
-
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-          <div
-            className="h-full rounded-full bg-[#1D4ED8] transition-all duration-500"
-            style={{ width: `${porcentajeGlobal}%` }}
-          />
-        </div>
-
-        {/* Grilla horizontal de mini tarjetas por año */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          {aniosCards.map((card) => {
-            const isComplete = card.porcentaje >= 100 && card.totalLotes > 0;
-            const isSelected = anioDocumental === card.anio;
-            return (
-              <button
-                key={card.anio}
-                type="button"
-                onClick={() => {
-                  setAnioDocumental((prev) => (prev === card.anio ? '' : card.anio));
-                  setPage(1);
-                }}
-                className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-left transition-all ${
-                  isSelected
-                    ? 'border-[#1D4ED8] bg-blue-50/70 ring-1 ring-[#1D4ED8]/30'
-                    : isComplete
-                      ? 'border-emerald-200 bg-emerald-50/40 hover:border-emerald-300'
-                      : 'border-slate-200 bg-slate-50/50 hover:border-slate-300'
-                }`}
-              >
-                <div>
-                  <p className="text-xs font-bold text-slate-800">{card.anio}</p>
-                  <p className="text-[10px] text-slate-500">
-                    {card.totalLotes} {card.totalLotes === 1 ? 'lote' : 'lotes'}
-                  </p>
-                </div>
-                <span
-                  className={`text-sm font-bold ${
-                    isComplete
-                      ? 'text-emerald-700'
-                      : card.porcentaje > 0
-                        ? 'text-[#1D4ED8]'
-                        : 'text-slate-400'
-                  }`}
-                >
-                  {card.porcentaje}%
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Barra de filtros */}
+      {/* Barra de filtros con Año libre + Cascada Gerencia / Subgerencia */}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
@@ -214,41 +122,28 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
 
           <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <span>Año</span>
-            <select
-              value={anioDocumental}
+            <input
+              type="number"
+              min={1990}
+              max={2100}
+              value={anioInput}
               onChange={(e) => {
-                setAnioDocumental(e.target.value ? Number(e.target.value) : '');
+                setAnioInput(e.target.value);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
-            >
-              <option value="">Todos</option>
-              {CAMPANA_ANIOS.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+              placeholder="Año (Todos)"
+              className="w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+            />
           </label>
 
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-            <span>Departamento</span>
-            <select
-              value={departamentoId}
-              onChange={(e) => {
-                setDepartamentoId(e.target.value ? Number(e.target.value) : '');
-                setPage(1);
-              }}
-              className="max-w-[200px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
-            >
-              <option value="">Todos</option>
-              {departamentos.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.sigla} — {d.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
+          <DepartamentoCascadeSelect
+            value={departamentoId}
+            onChange={(nextId) => {
+              setDepartamentoId(nextId);
+              setPage(1);
+            }}
+            layout="inline"
+          />
 
           <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <span>Estado</span>
@@ -300,7 +195,7 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
           description={
             hasFilters
               ? 'No hay lotes que coincidan con los filtros actuales.'
-              : 'Crea el primer lote físico para organizar la campaña de digitalización histórica.'
+              : 'Crea el primer lote físico para organizar la digitalización de documentos.'
           }
           action={
             hasFilters ? (
@@ -333,7 +228,7 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
                     Departamento
                   </th>
                   <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Progreso
+                    Documentos
                   </th>
                   <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Responsable
@@ -348,7 +243,6 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white text-xs">
                 {lotesQuery.data.items.map((lote) => {
-                  const pct = Math.min(100, Math.max(0, Math.round(lote.porcentajeAvance)));
                   const canLoad = lote.estado === 'ABIERTO' || lote.estado === 'EN_PROCESO';
                   return (
                     <tr key={lote.id} className="hover:bg-slate-50/60 transition-colors">
@@ -380,21 +274,8 @@ export function LotesControlTab({ onGoToCarga }: LotesControlTabProps) {
                         )}
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        <div className="w-32 space-y-1">
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className={`h-full rounded-full ${
-                                pct >= 100 ? 'bg-emerald-600' : 'bg-[#1D4ED8]'
-                              }`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <p className="text-[11px] text-slate-500">
-                            {formatNumber(lote.totalProcesado)} / {formatNumber(lote.totalEstimado)}{' '}
-                            docs
-                          </p>
-                        </div>
+                      <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-slate-700">
+                        {formatNumber(lote.totalProcesado)} docs
                       </td>
 
                       <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">

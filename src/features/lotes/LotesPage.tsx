@@ -24,11 +24,11 @@ export function LotesPage() {
       {/* Encabezado global del módulo */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Carga Masiva y Control de Lotes Históricos (5 Años)
+          Carga Masiva y Control de Lotes de Digitalización
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
-          Digitalización de acervo documental 2021-2026 · Archivo Central de la Municipalidad
-          Distrital de Marcona
+          Digitalización del acervo documental · Archivo Central de la Municipalidad Distrital de
+          Marcona
         </p>
       </div>
 
