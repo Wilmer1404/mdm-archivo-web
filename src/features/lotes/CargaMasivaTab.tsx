@@ -7,12 +7,15 @@ import {
   Copy,
   FolderPlus,
   Loader2,
+  Plus,
   RefreshCw,
   ShieldCheck,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ApiClientError, getErrorMessage } from '@/api/errors';
+import { DepartamentoCascadeSelect } from '@/components/ui/DepartamentoCascadeSelect';
 import { FormatBadge } from '@/components/ui/FormatBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { PermissionGate } from '@/features/auth/PermissionGate';
@@ -63,6 +66,7 @@ export function CargaMasivaTab({ initialLoteId = '' }: CargaMasivaTabProps) {
   const [expSearch, setExpSearch] = useState('');
   const [tipoDocumentoId, setTipoDocumentoId] = useState<number | ''>('');
   const [selectedDepts, setSelectedDepts] = useState<number[]>([]);
+  const [deptCandidateId, setDeptCandidateId] = useState<number | ''>('');
   const [isDragging, setIsDragging] = useState(false);
   const [isUploadingBatch, setIsUploadingBatch] = useState(false);
   const [newExpOpen, setNewExpOpen] = useState(false);
@@ -80,6 +84,12 @@ export function CargaMasivaTab({ initialLoteId = '' }: CargaMasivaTabProps) {
   const lotes = lotesData?.items ?? [];
   const { data: tiposDocumento = [] } = useTiposDocumento(true);
   const { data: departamentos = [] } = useDepartamentos(true);
+
+  const deptById = useMemo(
+    () => new Map(departamentos.map((d) => [d.id, d])),
+    [departamentos],
+  );
+  const selectedDeptsSet = useMemo(() => new Set(selectedDepts), [selectedDepts]);
 
   const expedientesQuery = useQuery({
     queryKey: ['expedientes', 'selector-carga', selectedLoteId, expSearch],
@@ -167,10 +177,17 @@ export function CargaMasivaTab({ initialLoteId = '' }: CargaMasivaTabProps) {
     },
   });
 
-  function toggleDept(id: number) {
-    setSelectedDepts((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
+  function handleAddDeptAccess() {
+    if (deptCandidateId === '') return;
+    const numericId = Number(deptCandidateId);
+    if (!selectedDepts.includes(numericId)) {
+      setSelectedDepts((prev) => [...prev, numericId]);
+    }
+    setDeptCandidateId('');
+  }
+
+  function removeDeptAccess(id: number) {
+    setSelectedDepts((prev) => prev.filter((item) => item !== id));
   }
 
   async function processFiles(fileList: FileList | null) {
@@ -323,12 +340,15 @@ export function CargaMasivaTab({ initialLoteId = '' }: CargaMasivaTabProps) {
 
   const indexadosCount = rows.filter((r) => r.ocrStatus === 'INDEXADO').length;
   const enOcrCount = rows.filter(
-    (r) => r.ocrStatus === 'PENDIENTE' || r.ocrStatus === 'PROCESANDO' || r.ocrStatus === 'EN_COLA_HTTP',
+    (r) =>
+      r.ocrStatus === 'PENDIENTE' ||
+      r.ocrStatus === 'PROCESANDO' ||
+      r.ocrStatus === 'EN_COLA_HTTP',
   ).length;
 
   return (
     <div className="space-y-5">
-      {/* Tarjeta superior con 3 selectores + Dropzone */}
+      {/* Tarjeta superior con selectores + Dropzone */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-5">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Selector 1: Lote Físico */}
@@ -397,53 +417,92 @@ export function CargaMasivaTab({ initialLoteId = '' }: CargaMasivaTabProps) {
             </div>
           </div>
 
-          {/* Selector 3: Tipo Documental y Acceso Granular */}
-          <div className="space-y-2">
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Tipo Documental (Opcional)
-              </label>
-              <select
-                value={tipoDocumentoId}
-                onChange={(e) =>
-                  setTipoDocumentoId(e.target.value ? Number(e.target.value) : '')
-                }
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
-              >
-                <option value="">Clasificación general</option>
-                {tiposDocumento.map((tipo) => (
-                  <option key={tipo.id} value={tipo.id}>
-                    {tipo.codigo} — {tipo.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                Visibilidad granular opcional (vacío hereda del expediente):
-              </span>
-              <div className="flex max-h-16 flex-wrap gap-1 overflow-y-auto">
-                {departamentos.map((dept) => {
-                  const active = selectedDepts.includes(dept.id);
-                  return (
-                    <button
-                      key={dept.id}
-                      type="button"
-                      onClick={() => toggleDept(dept.id)}
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                        active
-                          ? 'border-[#1D4ED8] bg-blue-50 text-[#1D4ED8]'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      {dept.sigla}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {/* Selector 3: Tipo Documental */}
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Tipo Documental (Opcional)
+            </label>
+            <select
+              value={tipoDocumentoId}
+              onChange={(e) =>
+                setTipoDocumentoId(e.target.value ? Number(e.target.value) : '')
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+            >
+              <option value="">Clasificación general</option>
+              {tiposDocumento.map((tipo) => (
+                <option key={tipo.id} value={tipo.id}>
+                  {tipo.codigo} — {tipo.nombre}
+                </option>
+              ))}
+            </select>
           </div>
+        </div>
+
+        {/* Visibilidad granular opcional con cascada Gerencia / Subgerencia */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-700">
+              Departamentos con Acceso Granular (Opcional — vacío hereda del expediente)
+            </span>
+            {selectedDepts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedDepts([])}
+                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+              >
+                Limpiar selección
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <DepartamentoCascadeSelect
+                value={deptCandidateId}
+                onChange={setDeptCandidateId}
+                layout="grid"
+                gerenciaLabel="Gerencia"
+                subgerenciaLabel="Subgerencia (Opcional)"
+                gerenciaEmptyLabel="Seleccionar gerencia..."
+                subgerenciaEmptyLabel="Aplicar a la Gerencia"
+                excludeIds={selectedDeptsSet}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={deptCandidateId === ''}
+              onClick={handleAddDeptAccess}
+              className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-[#1D4ED8] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-45"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Agregar
+            </button>
+          </div>
+
+          {selectedDepts.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {selectedDepts.map((id) => {
+                const info = deptById.get(id);
+                return (
+                  <span
+                    key={id}
+                    className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-[#1D4ED8]"
+                  >
+                    {info ? `${info.sigla} — ${info.nombre}` : `Área #${id}`}
+                    <button
+                      type="button"
+                      onClick={() => removeDeptAccess(id)}
+                      aria-label="Quitar área"
+                      className="rounded-full p-0.5 hover:bg-blue-100"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Zona Drag & Drop */}
